@@ -54,5 +54,5 @@ docs/smoke-reports/
 
 # === private-only: release tooling (runs only on private master) ===
 .gitignore.public
-bin/publish.sh
 bin/changelog-prompt.txt
+release.config.mjs

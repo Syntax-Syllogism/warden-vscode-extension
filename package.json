@@ -2,7 +2,7 @@
   "name": "warden-ext",
   "displayName": "Warden",
   "description": "Guided VS Code workflows for Warden user lifecycle operations on Salesforce orgs",
-  "version": "0.3.3",
+  "version": "0.3.4",
   "publisher": "syntax-syllogism",
   "author": "Jake Richter <j.p.richter@gmail.com>",
   "license": "MIT",
@@ -148,7 +148,7 @@
     "@types/vscode": "1.125.0",
     "@vscode/test-cli": "^0.0.15",
     "@vscode/test-electron": "^3.1.0",
-    "@vscode/vsce": "^3.9.2",
+    "@vscode/vsce": "^4.1.1",
     "esbuild": "^0.28.2",
     "eslint": "^10.11.0",
     "husky": "^9.1.7",
@@ -180,7 +180,7 @@
     }
   },
   "dependencies": {
-    "@salesforce/core": "^8",
+    "@salesforce/core": "^9",
     "@syntax-syllogism/warden-core": "0.5.0",
     "zod": "^4"
   }

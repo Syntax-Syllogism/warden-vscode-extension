@@ -4,6 +4,12 @@ All notable changes to the "warden-ext" extension will be documented in this fil
 
 Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how to structure this file.
 
+## [0.3.4] - 2026-12-10
+
+### Changed
+
+- Internal maintenance and tooling updates
+
 ## [0.3.3] - 2026-11-23
 
 ### Security
