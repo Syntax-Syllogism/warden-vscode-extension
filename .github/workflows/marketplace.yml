@@ -40,7 +40,7 @@ concurrency:
 
 jobs:
   identity:
-    if: github.repository_owner == 'Syntax-Syllogism' && github.event_name == 'workflow_dispatch' && inputs.mode == 'identity'
+    if: github.repository == 'Syntax-Syllogism/warden-vscode-extension' && github.event_name == 'workflow_dispatch' && inputs.mode == 'identity'
     runs-on: ubuntu-latest
     environment: marketplace
     steps:
@@ -55,7 +55,7 @@ jobs:
       - run: az rest -u https://app.vssps.visualstudio.com/_apis/profile/profiles/me --resource 499b84ac-1321-427f-aa17-267ca6975798
 
   publish:
-    if: github.repository_owner == 'Syntax-Syllogism' && (github.event_name == 'release' || inputs.mode == 'publish')
+    if: github.repository == 'Syntax-Syllogism/warden-vscode-extension' && (github.event_name == 'release' || inputs.mode == 'publish')
     runs-on: ubuntu-latest
     environment: marketplace
     env:
