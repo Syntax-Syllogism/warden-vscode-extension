@@ -4,6 +4,18 @@ All notable changes to the "warden-ext" extension will be documented in this fil
 
 Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how to structure this file.
 
+## [Unreleased]
+
+## [0.3.6] - 2026-12-24
+
+### Changed
+
+- Provisioning reads user assignment state in batches instead of one lookup at a time
+
+### Security
+
+- Access audits now escape the values they put into SOQL queries, which prevents query injection (`warden-core` 0.9.0)
+
 ## [0.3.5] - 2026-12-15
 
 ### Changed
@@ -19,9 +31,11 @@ Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how 
 ## [0.3.3] - 2026-11-23
 
 ### Security
+
 - Resolved open Dependabot alerts in dependencies
 
 ### Fixed
+
 - Package repository links now point to the warden-vscode-extension repository
 
 ## [0.3.1] - 2026-10-01

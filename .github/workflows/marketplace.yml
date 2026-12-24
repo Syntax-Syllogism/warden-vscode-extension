@@ -2,8 +2,9 @@
 #
 # Runs in the PUBLIC repo when a GitHub Release is published (the
 # `gh release create` step printed by the release tool). It builds the tagged
-# commit, publishes the VSIX with Microsoft Entra ID (no PAT), and attaches the
-# VSIX to the release.
+# commit in a read-only build job, then publishes with Microsoft Entra ID (no PAT)
+# and attaches the VSIX to the release from a separate job holding the
+# marketplace identity.
 #
 # Auth: a user-assigned managed identity trusts this repo's `marketplace`
 # GitHub Environment through a federated credential. AZURE_CLIENT_ID and
@@ -31,8 +32,7 @@ on:
         default: publish
 
 permissions:
-  contents: write # upload the VSIX to the GitHub Release
-  id-token: write # GitHub OIDC token for Entra ID
+  contents: read
 
 concurrency:
   group: marketplace
@@ -43,8 +43,11 @@ jobs:
     if: github.repository == 'Syntax-Syllogism/warden-vscode-extension' && github.event_name == 'workflow_dispatch' && inputs.mode == 'identity'
     runs-on: ubuntu-latest
     environment: marketplace
+    permissions:
+      contents: read
+      id-token: write
     steps:
-      - uses: azure/login@v3
+      - uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
         with:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
@@ -54,10 +57,13 @@ jobs:
       # 499b84ac-... is Azure DevOps's well-known resource ID.
       - run: az rest -u https://app.vssps.visualstudio.com/_apis/profile/profiles/me --resource 499b84ac-1321-427f-aa17-267ca6975798
 
-  publish:
+  build:
     if: github.repository == 'Syntax-Syllogism/warden-vscode-extension' && (github.event_name == 'release' || inputs.mode == 'publish')
     runs-on: ubuntu-latest
-    environment: marketplace
+    permissions:
+      contents: read
+    outputs:
+      vsix: ${{ steps.version.outputs.vsix }}
     env:
       TAG: ${{ github.event.release.tag_name || inputs.tag }}
     steps:
@@ -67,11 +73,11 @@ jobs:
           echo "::error::Set the 'tag' input when running manually."
           exit 1
 
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ env.TAG }}
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
           cache: npm
@@ -79,6 +85,7 @@ jobs:
       - run: npm ci
 
       - name: Check tag matches package.json version
+        id: version
         run: |
           VERSION=$(node -p "require('./package.json').version")
           if [ "v$VERSION" != "$TAG" ]; then
@@ -86,6 +93,7 @@ jobs:
             exit 1
           fi
           echo "VSIX=$(node -p "require('./package.json').name")-$VERSION.vsix" >> "$GITHUB_ENV"
+          echo "vsix=$(node -p "require('./package.json').name")-$VERSION.vsix" >> "$GITHUB_OUTPUT"
 
       - name: Test (headless VS Code)
         run: xvfb-run -a npm test
@@ -94,14 +102,35 @@ jobs:
       - name: Package VSIX
         run: npx vsce package --no-dependencies -o "$VSIX"
 
-      - uses: azure/login@v3
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: marketplace-vsix
+          path: ${{ env.VSIX }}
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: marketplace
+    permissions:
+      contents: write
+      id-token: write
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+      VSIX: ${{ needs.build.outputs.vsix }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: marketplace-vsix
+
+      - uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
         with:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           allow-no-subscriptions: true
 
       - name: Publish to Marketplace
-        run: npx vsce publish --azure-credential --skip-duplicate --packagePath "$VSIX"
+        run: npx --yes @vscode/vsce@3.9.2 publish --azure-credential --skip-duplicate --packagePath "$VSIX"
 
       - name: Attach VSIX to the GitHub Release
         env:

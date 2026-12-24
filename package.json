@@ -2,7 +2,7 @@
   "name": "warden-ext",
   "displayName": "Warden",
   "description": "Guided VS Code workflows for Warden user lifecycle operations on Salesforce orgs",
-  "version": "0.3.5",
+  "version": "0.3.6",
   "publisher": "syntax-syllogism",
   "author": "Jake Richter <j.p.richter@gmail.com>",
   "license": "MIT",
@@ -159,29 +159,29 @@
     "typescript-eslint": "^8.71.0"
   },
   "overrides": {
-    "diff": "^8.0.4",
-    "serialize-javascript": "^7.0.6",
-    "katex": "^0.18.2",
+    "diff": "8.0.4",
+    "serialize-javascript": "7.1.4",
+    "katex": "0.18.10",
     "@vscode/test-cli": {
-      "glob": "^14.0.2",
-      "minimatch": "^11.0.1"
+      "glob": "14.0.6",
+      "minimatch": "11.0.10"
     },
     "@vscode/vsce": {
-      "glob": "^14.0.2",
-      "minimatch": "^11.0.1"
+      "glob": "14.0.6",
+      "minimatch": "11.0.10"
     },
     "mocha": {
-      "glob": "^14.0.2",
-      "minimatch": "^11.0.1"
+      "glob": "14.0.6",
+      "minimatch": "11.0.10"
     },
     "test-exclude": {
-      "glob": "^14.0.2",
-      "minimatch": "^11.0.1"
+      "glob": "14.0.6",
+      "minimatch": "11.0.10"
     }
   },
   "dependencies": {
     "@salesforce/core": "^9",
-    "@syntax-syllogism/warden-core": "0.8.1",
+    "@syntax-syllogism/warden-core": "0.9.0",
     "zod": "^4"
   }
 }
