@@ -1,13 +1,13 @@
 import * as vscode from 'vscode';
 import { loadWardenCore } from './core/load';
 import { createOrgService } from './core/orgService';
-import { createVsCodeInputApi, gatherInputs } from './input/gatherInputs';
-import { buildCommands } from './registry/commands';
+import { gatherInputs } from './input/gatherInputs';
+import { createVsCodeInputApi } from './input/vscodeInputApi';
+import { buildCommands, registeredCommandIds } from './registry/commands';
 import { createCommandRunner } from './runner/commandRunner';
 import { WardenCommandsProvider } from './tree/wardenCommandsProvider';
 import { LastValueStore } from './util/memento';
-
-const commandIds = ['provision', 'access', 'strip', 'freeze', 'unfreeze', 'snapshot', 'restore', 'diff'] as const;
+import { currentWorkspaceRoot } from './util/workspace';
 
 export function activate(context: vscode.ExtensionContext): void {
 	const output = vscode.window.createOutputChannel('Warden');
@@ -19,17 +19,21 @@ export function activate(context: vscode.ExtensionContext): void {
 		provider.refresh(commands);
 		return { core, commands };
 	});
+	commandsPromise.catch((error) => {
+		output.appendLine(error instanceof Error ? error.stack ?? error.message : String(error));
+		provider.setError('Failed to load Warden – see output');
+	});
 	const runner = createCommandRunner({
 		output, orgs, core: loadWardenCore,
 		withProgress: vscode.window.withProgress,
 		showInformationMessage: vscode.window.showInformationMessage,
 		showWarningMessage: vscode.window.showWarningMessage,
 		showErrorMessage: vscode.window.showErrorMessage,
-		workspaceFolder: vscode.workspace.workspaceFolders?.[0]?.uri.fsPath,
+		getWorkspaceFolder: currentWorkspaceRoot,
 	});
 	context.subscriptions.push(output, vscode.window.registerTreeDataProvider('wardenCommands', provider));
-	for (const id of commandIds) {
-		context.subscriptions.push(vscode.commands.registerCommand(`warden.${id}`, async () => {
+	for (const commandId of registeredCommandIds(context.extension.packageJSON)) {
+		context.subscriptions.push(vscode.commands.registerCommand(commandId, async () => {
 			try {
 				const { core, commands } = await commandsPromise;
 				const orgChoices = await orgs.listOrgs();
@@ -42,7 +46,7 @@ export function activate(context: vscode.ExtensionContext): void {
 					}
 					return;
 				}
-				const command = commands.find((candidate) => candidate.coreId === id);
+				const command = commands.find((candidate) => candidate.id === commandId);
 				if (!command) { return; }
 				const inputs = await gatherInputs(command, store, core, createVsCodeInputApi(orgs));
 				if (inputs) { await runner.run(command, inputs); }

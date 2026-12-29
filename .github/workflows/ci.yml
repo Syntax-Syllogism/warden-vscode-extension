@@ -12,6 +12,9 @@ on:
     branches: ['master']
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -30,12 +33,26 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up Node
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
-          cache: npm
+          cache: ${{ runner.environment == 'github-hosted' && 'npm' || '' }}
+
+      - name: Check publish vsce matches packaging vsce
+        run: npm run check:vsce-parity
+
+      # Installed outside the workspace, so a broken publish lockfile fails here
+      # instead of in the publish job of a release.
+      - name: Check publish vsce installs
+        run: |
+          dir=$(mktemp -d)
+          cp .github/vsce/package.json .github/vsce/package-lock.json "$dir"
+          npm ci --ignore-scripts --prefix "$dir"
+          "$dir/node_modules/.bin/vsce" --version
 
       - name: Install dependencies
         run: npm ci
@@ -46,11 +63,22 @@ jobs:
       - name: Type-check
         run: npm run check-types
 
+      - name: Check VS Code engine floor parity
+        run: npm run test:vscode-floor
+
       - name: Test (headless VS Code)
         run: xvfb-run -a npm run test
 
+      - name: Production bundle smoke test
+        run: xvfb-run -a npm run test:bundle-smoke
+
       - name: Package VSIX
         run: npx @vscode/vsce package --no-dependencies -o extension.vsix
+
+      - name: Check VSIX contents
+        run: |
+          npm run check:vsix
+          npm run check:vsix -- --vsix extension.vsix
 
       - name: Upload VSIX artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

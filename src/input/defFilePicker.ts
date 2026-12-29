@@ -1,6 +1,7 @@
 import * as path from 'path';
 import * as vscode from 'vscode';
 import type { InputDef } from '../registry/types';
+import { currentWorkspaceRoot } from '../util/workspace';
 import { showWorkspaceQuickPick } from './workspaceQuickPick';
 
 export interface PickDefFileOptions {
@@ -11,7 +12,7 @@ export interface PickDefFileOptions {
 }
 
 export async function pickDefFile(options: PickDefFileOptions): Promise<string | undefined> {
-	const root = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+	const root = currentWorkspaceRoot();
 	if (!root) { return undefined; }
 	const glob = options.flag.fileFilter === 'csv' ? '**/*.csv' : options.flag.fileFilter === 'json-or-csv' ? '**/*.{json,csv}' : '**/*.json';
 	const uris = options.includeGitIgnored

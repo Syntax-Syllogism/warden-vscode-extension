@@ -1,5 +1,5 @@
 import type { Connection, OrgAuthorization } from '@salesforce/core';
-import { loadSfCore } from './load';
+import { loadSfCore, type SfCore } from './load';
 
 export interface OrgChoice {
 	label: string;
@@ -23,16 +23,16 @@ export function authorizationChoices(authorizations: readonly OrgAuthorization[]
 	});
 }
 
-export function createOrgService(): OrgService {
+export function createOrgService(loadSf: () => Promise<SfCore> = loadSfCore): OrgService {
 	const cache = new Map<string, Connection>();
 	async function usernameFor(value: string): Promise<string> {
-		const { StateAggregator } = await loadSfCore();
+		const { StateAggregator } = await loadSf();
 		return (await StateAggregator.getInstance()).aliases.resolveUsername(value);
 	}
 	return {
 		resolveUsername: usernameFor,
 		async listOrgs() {
-			const { AuthInfo, ConfigAggregator } = await loadSfCore();
+			const { AuthInfo, ConfigAggregator } = await loadSf();
 			const [authorizations, config] = await Promise.all([AuthInfo.listAllAuthorizations(), ConfigAggregator.create()]);
 			return authorizationChoices(authorizations, config.getPropertyValue<string>('target-org'));
 		},
@@ -40,7 +40,7 @@ export function createOrgService(): OrgService {
 			const username = await usernameFor(value);
 			let connection = cache.get(username);
 			if (!connection) {
-				const { AuthInfo, Connection } = await loadSfCore();
+				const { AuthInfo, Connection } = await loadSf();
 				connection = await Connection.create({ authInfo: await AuthInfo.create({ username }) });
 				cache.set(username, connection);
 			}

@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 import type { CommandDef } from '../registry/types';
 
-type WardenNode = GroupNode | CommandNode;
+type WardenNode = GroupNode | CommandNode | ErrorNode;
 
 interface GroupNode {
 	type: 'group';
@@ -14,16 +14,37 @@ interface CommandNode {
 	command: CommandDef;
 }
 
+interface ErrorNode {
+	type: 'error';
+	message: string;
+}
+
 export class WardenCommandsProvider implements vscode.TreeDataProvider<WardenNode> {
 	private readonly changed = new vscode.EventEmitter<void>();
 	public readonly onDidChangeTreeData = this.changed.event;
+	private errorMessage: string | undefined;
+
 	public constructor(private commands: readonly CommandDef[]) {}
+
 	public refresh(commands: readonly CommandDef[]): void {
+		this.errorMessage = undefined;
 		this.commands = commands;
 		this.changed.fire();
 	}
 
+	public setError(message: string): void {
+		this.errorMessage = message;
+		this.changed.fire();
+	}
+
 	public getTreeItem(element: WardenNode): vscode.TreeItem {
+		if (element.type === 'error') {
+			const item = new vscode.TreeItem(element.message, vscode.TreeItemCollapsibleState.None);
+			item.contextValue = 'wardenError';
+			item.iconPath = new vscode.ThemeIcon('error');
+			return item;
+		}
+
 		if (element.type === 'group') {
 			const item = new vscode.TreeItem(element.label, vscode.TreeItemCollapsibleState.Expanded);
 			item.contextValue = 'wardenGroup';
@@ -37,7 +58,7 @@ export class WardenCommandsProvider implements vscode.TreeDataProvider<WardenNod
 			title: element.command.title,
 		};
 		item.tooltip = element.command.title;
-		item.iconPath = new vscode.ThemeIcon(commandIcon(element.command));
+		item.iconPath = new vscode.ThemeIcon(element.command.destructive ? 'warning' : 'person');
 		item.contextValue = 'wardenCommand';
 		return item;
 	}
@@ -49,6 +70,10 @@ export class WardenCommandsProvider implements vscode.TreeDataProvider<WardenNod
 
 		if (element) {
 			return [];
+		}
+
+		if (this.errorMessage) {
+			return [{ type: 'error', message: this.errorMessage }];
 		}
 
 		return orderedGroups(this.commands).map(([label, groupCommands]) => ({
@@ -78,12 +103,4 @@ function orderedBuckets<T>(items: readonly T[], keyOf: (item: T) => string): [st
 	}
 
 	return [...buckets.entries()];
-}
-
-function commandIcon(command: CommandDef): string {
-	if (command.destructive) {
-		return 'warning';
-	}
-
-	return 'person';
 }

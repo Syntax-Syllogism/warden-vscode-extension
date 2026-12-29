@@ -6,6 +6,27 @@ Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how 
 
 ## [Unreleased]
 
+## [0.3.7] - 2026-12-29
+
+### Changed
+
+- Update `warden-core` to 0.11.0: an interrupted freeze or unfreeze now lists the users it finished, and provision results report each assignment the run created (`grants`)
+- Register command handlers directly from `package.json` `contributes.commands` and derive `CommandId` from `warden-core`'s exported `CommandDescriptor` type
+- Consolidate per-command registry, input, and runner policies into `src/registry/overrides.ts` (single derivation for `snapshot.org`)
+- Replace local runner structural types and casts with `warden-core`'s exported `UseCase` and `UseCaseContext` types via a single adapter
+- Read the first workspace folder live in both pickers and the command runner via `src/util/workspace.ts`
+- Enforce the no-process-spawning rule via ESLint instead of a regex test and remove dead code (`filePicker.ts`, redundant branch, scaffold quickstart guide, constant `commandIcon` helper)
+- Split tests into plain Mocha unit tests, extension-host tests with shared helpers, and a production-bundle smoke test in CI
+- Drop the build-toolchain `glob`/`minimatch` overrides that have no effect and document why the rest remain
+
+### Fixed
+
+- Show what was already applied when an apply is cancelled or fails: render the partial result, count the users not attempted, warn that changes stay in the org and write the requested output file marked as partial
+- Do not retry `apply` after an auth error; invalidate the session and prompt the user to re-run instead, including when the apply also reports a partial result or the session error is wrapped by core
+- Report output-file write failures after a successful apply without falling through to the generic error handler
+- Log and display a tree placeholder when loading the command registry fails instead of leaving an unhandled rejection and empty sidebar
+- Limit the extension package (VSIX) to runtime files
+
 ## [0.3.6] - 2026-12-24
 
 ### Changed

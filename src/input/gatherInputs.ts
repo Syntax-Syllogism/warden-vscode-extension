@@ -1,10 +1,8 @@
-import * as vscode from 'vscode';
+import type * as vscode from 'vscode';
 import type { WardenCore } from '../core/load';
-import type { OrgService } from '../core/orgService';
+import { commandPolicy } from '../registry/overrides';
 import type { CommandDef, InputDef } from '../registry/types';
 import { LastValueStore } from '../util/memento';
-import { pickDefFile } from './defFilePicker';
-import { pickOrg } from './orgPicker';
 
 export interface GatheredInputs {
 	org: string;
@@ -14,6 +12,7 @@ export interface GatheredInputs {
 }
 
 export interface InputApi {
+	getDefaultTargetOrg?(): string | undefined;
 	pickOrg(lastValue?: string): Promise<string | undefined>;
 	pickDefFile(options: { flag: InputDef; label: string; lastValue?: string; includeGitIgnored?: boolean }): Promise<string | undefined>;
 	showInputBox(options: vscode.InputBoxOptions): Thenable<string | undefined>;
@@ -23,24 +22,15 @@ export interface InputApi {
 
 export interface BooleanPick extends vscode.QuickPickItem { input: InputDef }
 
-export function createVsCodeInputApi(orgs: OrgService): InputApi {
-	return {
-		pickOrg: (lastValue) => pickOrg(orgs, lastValue),
-		pickDefFile,
-		showInputBox: (options) => vscode.window.showInputBox(options),
-		showQuickPick: (items, options) => vscode.window.showQuickPick(items, options),
-		showBooleanPick: (items, placeHolder) => vscode.window.showQuickPick(items, { canPickMany: true, placeHolder }),
-	};
-}
-
 export async function gatherInputs(command: CommandDef, store: LastValueStore, core: WardenCore, api: InputApi): Promise<GatheredInputs | undefined> {
+	const policy = commandPolicy(command.coreId);
 	const orgInput = command.inputs[0];
-	const org = await api.pickOrg(store.get(command.id, orgInput.key) ?? vscode.workspace.getConfiguration('warden').get<string>('defaultTargetOrg'));
+	const org = await api.pickOrg(store.get(command.id, orgInput.key) ?? api.getDefaultTargetOrg?.());
 	if (!org) { return undefined; }
 	await store.set(command.id, orgInput.key, org);
 	const gathered: GatheredInputs = { org, options: {}, display: [`Salesforce org: ${org}`] };
 	const groups = new Set<string>();
-	if (command.coreId === 'access') {
+	if (policy.customFlow === 'access') {
 		if (!await gatherAccess(command, gathered, store, api)) { return undefined; }
 	} else {
 		for (const input of command.inputs.slice(1)) {
@@ -54,9 +44,10 @@ export async function gatherInputs(command: CommandDef, store: LastValueStore, c
 			} else if (!await gatherOne(command, input, gathered, store, core, api, Boolean(input.required))) { return undefined; }
 		}
 	}
-	if (command.coreId === 'diff') { gathered.options.mode = gathered.options.user ? 'user' : 'persona'; }
-	if (command.coreId === 'snapshot') { gathered.options.org = org; }
-	const booleans = command.inputs.filter((input) => input.kind === 'boolean' && (input.key !== 'verify' || gathered.options.mode !== 'user'));
+	if (policy.deriveOptions) {
+		Object.assign(gathered.options, policy.deriveOptions(gathered.options));
+	}
+	const booleans = command.inputs.filter((input) => input.kind === 'boolean' && !policy.omitOptionWhen?.[input.key]?.(gathered.options));
 	if (booleans.length) {
 		const picked = await api.showBooleanPick(booleans.map((input) => ({ label: input.label, description: input.summary, input })), 'Select options to enable');
 		if (!picked) { return undefined; }
@@ -85,10 +76,11 @@ async function gatherAccess(command: CommandDef, gathered: GatheredInputs, store
 }
 
 async function gatherOne(command: CommandDef, input: InputDef, gathered: GatheredInputs, store: LastValueStore, core: WardenCore | undefined, api: InputApi, required: boolean): Promise<boolean> {
+	const policy = commandPolicy(command.coreId);
 	let value: string | undefined;
 	const lastValue = store.get(command.id, input.key);
 	if (input.kind === 'file') {
-		value = await api.pickDefFile({ flag: input, label: input.summary ?? input.label, lastValue, includeGitIgnored: command.coreId === 'restore' && input.key === 'snapshotPath' });
+		value = await api.pickDefFile({ flag: input, label: input.summary ?? input.label, lastValue, includeGitIgnored: Boolean(policy.includeGitIgnoredKeys?.includes(input.key)) });
 	} else if (input.kind === 'enum') {
 		const defaultFormat = input.key === 'inputFormat' && typeof gathered.options.usersPath === 'string' ? core?.detectInputFormat(gathered.options.usersPath) : undefined;
 		const preferred = defaultFormat ?? lastValue ?? input.default;
@@ -112,6 +104,5 @@ async function gatherOne(command: CommandDef, input: InputDef, gathered: Gathere
 		if (dependent.key === 'csvListDelimiter' && value !== 'csv') { continue; }
 		if (!await gatherOne(command, dependent, gathered, store, core, api, Boolean(dependent.required))) { return false; }
 	}
-	if (input.key === 'usersPath' && !command.inputs.some((candidate) => candidate.key === 'inputFormat')) { return true; }
 	return true;
 }

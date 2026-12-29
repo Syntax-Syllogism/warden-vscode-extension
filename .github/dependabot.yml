@@ -4,16 +4,33 @@ updates:
     directory: '/'
     schedule:
       interval: 'weekly'
-    # TypeScript 7 removes the classic compiler API that typescript-eslint needs.
-    # Revisit when typescript-eslint supports TypeScript 7.
     ignore:
+      # Keep @types/vscode pinned to engines.vscode; bump both intentionally
+      # alongside the minimum VS Code test host.
+      - dependency-name: '@types/vscode'
+      # TypeScript 7 removes the classic compiler API that typescript-eslint needs.
+      # Revisit when typescript-eslint supports TypeScript 7.
       - dependency-name: 'typescript'
         update-types: ['version-update:semver-major']
     groups:
+      vsce:
+        patterns:
+          - '@vscode/vsce'
       npm-minor-patch:
+        exclude-patterns:
+          - '@types/vscode'
+          - '@vscode/vsce'
         update-types:
           - 'minor'
           - 'patch'
+  - package-ecosystem: 'npm'
+    directory: '/.github/vsce'
+    schedule:
+      interval: 'weekly'
+    groups:
+      vsce:
+        patterns:
+          - '@vscode/vsce'
   - package-ecosystem: 'github-actions'
     directory: '/'
     schedule:

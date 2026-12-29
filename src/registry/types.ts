@@ -1,4 +1,6 @@
-export type CommandId = 'provision' | 'access' | 'diff' | 'freeze' | 'unfreeze' | 'strip' | 'snapshot' | 'restore';
+import type { CommandDescriptor } from '@syntax-syllogism/warden-core' with { 'resolution-mode': 'import' };
+
+export type CommandId = CommandDescriptor<unknown>['id'];
 
 export type InputKind = 'org' | 'file' | 'outputFile' | 'string' | 'boolean' | 'enum';
 

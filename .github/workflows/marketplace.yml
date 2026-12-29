@@ -47,7 +47,7 @@ jobs:
       contents: read
       id-token: write
     steps:
-      - uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+      - uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e # v3.1.1
         with:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
@@ -75,9 +75,10 @@ jobs:
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           ref: ${{ env.TAG }}
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: npm
@@ -102,6 +103,11 @@ jobs:
       - name: Package VSIX
         run: npx vsce package --no-dependencies -o "$VSIX"
 
+      - name: Check VSIX contents
+        run: |
+          npm run check:vsix
+          npm run check:vsix -- --vsix "$VSIX"
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: marketplace-vsix
@@ -119,20 +125,45 @@ jobs:
       TAG: ${{ github.event.release.tag_name || inputs.tag }}
       VSIX: ${{ needs.build.outputs.vsix }}
     steps:
+      # vsce is installed from a committed lockfile before the Azure login, so
+      # nothing is resolved from the registry while the job can use the
+      # Marketplace identity. No `ref`: the toolchain comes from the same commit
+      # as this workflow, not from the `tag` input.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            /.github/vsce/
+            /scripts/check-vsix-contents.mjs
+          sparse-checkout-cone-mode: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          package-manager-cache: false
+
+      - run: npm ci --ignore-scripts --prefix .github/vsce
+
+      # Downloaded after the install and outside the workspace, so the build
+      # job's artifact cannot replace any part of the publish toolchain.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: marketplace-vsix
+          path: ${{ runner.temp }}/vsix
 
-      - uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+      - name: Verify downloaded VSIX contents
+        run: node scripts/check-vsix-contents.mjs --vsix "$RUNNER_TEMP/vsix/$VSIX"
+
+      - uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e # v3.1.1
         with:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           allow-no-subscriptions: true
 
       - name: Publish to Marketplace
-        run: npx --yes @vscode/vsce@3.9.2 publish --azure-credential --skip-duplicate --packagePath "$VSIX"
+        run: ./.github/vsce/node_modules/.bin/vsce publish --azure-credential --skip-duplicate --packagePath "$RUNNER_TEMP/vsix/$VSIX"
 
       - name: Attach VSIX to the GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "$TAG" "$VSIX" --clobber --repo "$GITHUB_REPOSITORY"
+        run: gh release upload "$TAG" "$RUNNER_TEMP/vsix/$VSIX" --clobber --repo "$GITHUB_REPOSITORY"
